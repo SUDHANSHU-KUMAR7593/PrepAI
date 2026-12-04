@@ -32,26 +32,36 @@ SECRET_KEY = (
     os.getenv("DJANGO_SECRET_KEY")
     or os.getenv("FLASK_SECRET_KEY")
     or os.getenv("SECRET_KEY")
-    or ("django-insecure-test-only-key" if (DEBUG or TESTING) else "")
 )
 if not SECRET_KEY:
-    raise RuntimeError("DJANGO_SECRET_KEY must be set in production.")
+    if not (DEBUG or TESTING):
+        logger.warning(
+            "DJANGO_SECRET_KEY is not set; using fallback key. "
+            "Set DJANGO_SECRET_KEY in your environment variables."
+        )
+    SECRET_KEY = "django-insecure-prepai-fallback-key"
 
 _raw_hosts = os.getenv("ALLOWED_HOSTS", "").strip()
 _render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+_is_render = bool(os.getenv("RENDER") or _render_host)
 if _raw_hosts:
     ALLOWED_HOSTS = [h.strip() for h in _raw_hosts.split(",") if h.strip()]
 else:
     ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
     if _render_host:
         ALLOWED_HOSTS.append(_render_host)
+    if _is_render:
+        ALLOWED_HOSTS.append(".onrender.com")
 
 _csrf_origins = os.getenv("CSRF_TRUSTED_ORIGINS", "").strip()
-CSRF_TRUSTED_ORIGINS = (
-    [o.strip() for o in _csrf_origins.split(",") if o.strip()]
-    if _csrf_origins
-    else ([f"https://{_render_host}"] if _render_host else [])
-)
+if _csrf_origins:
+    CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins.split(",") if o.strip()]
+else:
+    CSRF_TRUSTED_ORIGINS = []
+    if _render_host:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_render_host}")
+    if _is_render:
+        CSRF_TRUSTED_ORIGINS.append("https://*.onrender.com")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -220,6 +230,7 @@ SESSION_COOKIE_SECURE = not DEBUG and not TESTING
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = not DEBUG and not TESTING
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024  # 2 MB
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"

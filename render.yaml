@@ -2,11 +2,11 @@ services:
   - type: web
     name: prepai
     runtime: python
-    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput
-    startCommand: gunicorn prepai.wsgi:application
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && gunicorn prepai.wsgi:application
     envVars:
       - key: DJANGO_SECRET_KEY
-        sync: false
+        generateValue: true
       - key: DJANGO_DEBUG
         value: "0"
       - key: DATABASE_URL

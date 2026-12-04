@@ -1,1 +1,1 @@
-web: gunicorn prepai.wsgi:application
+web: python manage.py migrate --noinput && gunicorn prepai.wsgi:application
