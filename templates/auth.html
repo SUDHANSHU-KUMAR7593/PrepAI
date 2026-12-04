@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% set title = "Sign in - PrepAI" %}
+{% block title %}Sign in - PrepAI{% endblock %}
 
 {% block public_content %}
 <div class="auth-page">
   <aside class="auth-panel">
-    <a class="brand" href="{{ url_for('index') }}">
+    <a class="brand" href="{% url 'index' %}">
       <span class="brand-mark">✦</span>
       <span>PrepAI</span>
     </a>
@@ -16,13 +16,13 @@
   </aside>
   <main class="auth-form-wrap">
     <div style="width: min(100%, 420px); margin-bottom: 24px;">
-      <a href="{{ url_for('index') }}" class="back-link">← Back to home</a>
+      <a href="{% url 'index' %}" class="back-link">← Back to home</a>
     </div>
     <form class="auth-form" method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% csrf_token %}
       <input type="hidden" name="mode" value="{{ mode }}">
-      <h1>{{ "Create your account" if mode == "signup" else "Welcome back" }}</h1>
-      <p>{{ "Start preparing in seconds." if mode == "signup" else "Sign in to continue your prep." }}</p>
+      <h1>{% if mode == "signup" %}Create your account{% else %}Welcome back{% endif %}</h1>
+      <p>{% if mode == "signup" %}Start preparing in seconds.{% else %}Sign in to continue your prep.{% endif %}</p>
       {% if mode == "signup" %}
         <label for="full_name">Full name
           <input id="full_name" name="full_name" placeholder="Your full name" required>
@@ -34,12 +34,12 @@
       <label for="password">Password
         <input id="password" type="password" name="password" minlength="6" placeholder="At least 6 characters" required>
       </label>
-      <button class="button full" type="submit">{{ "Create account" if mode == "signup" else "Sign in" }}</button>
+      <button class="button full" type="submit">{% if mode == "signup" %}Create account{% else %}Sign in{% endif %}</button>
       <p class="switch-auth">
         {% if mode == "signup" %}
-          Already have an account? <a href="{{ url_for('auth', mode='signin') }}">Sign in</a>
+          Already have an account? <a href="{% url 'auth' %}?mode=signin">Sign in</a>
         {% else %}
-          New here? <a href="{{ url_for('auth', mode='signup') }}">Create one</a>
+          New here? <a href="{% url 'auth' %}?mode=signup">Create one</a>
         {% endif %}
       </p>
     </form>

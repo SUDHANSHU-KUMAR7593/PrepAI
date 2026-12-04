@@ -1,0 +1,129 @@
+{% extends "base_shell.html" %}
+{% load static %}
+{% block title %}AI Tutor - PrepAI{% endblock %}
+
+{% block content %}
+<section class="page narrow" id="tutor-app" data-csrf="{{ csrf_token }}">
+  <header class="page-header">
+    <div>
+      <h1>AI Learning Assistant</h1>
+      <p>Understand technical concepts clearly, debug errors, generate revision notes, and ask follow-ups.</p>
+    </div>
+  </header>
+
+  <form class="panel form-grid" method="post" id="tutor-form">
+    {% csrf_token %}
+    <label class="span-all" for="tutor-topic">Concept, topic, or programming error
+      <input id="tutor-topic" name="topic" value="{{ form_state.topic }}" placeholder="e.g. Database Indexing, Python GIL, TypeError: 'NoneType' object is not subscriptable" required>
+    </label>
+    <label for="tutor-level">Depth level
+      <select id="tutor-level" name="level">
+        <option value="beginner" {% if form_state.level == 'beginner' %}selected{% endif %}>Beginner (Simple &amp; Intuitive)</option>
+        <option value="intermediate" {% if form_state.level == 'intermediate' %}selected{% endif %}>Intermediate (Practical)</option>
+        <option value="advanced" {% if form_state.level == 'advanced' %}selected{% endif %}>Advanced (Internals &amp; Trade-offs)</option>
+      </select>
+    </label>
+    <label for="tutor-mode">Learning mode
+      <select id="tutor-mode" name="mode">
+        <option value="explain" {% if form_state.mode == 'explain' %}selected{% endif %}>Explain concept + examples</option>
+        <option value="summary" {% if form_state.mode == 'summary' %}selected{% endif %}>Summary &amp; revision notes</option>
+        <option value="debug" {% if form_state.mode == 'debug' %}selected{% endif %}>Debug error / troubleshooting</option>
+      </select>
+    </label>
+    <label class="checkbox span-all">
+      <input type="checkbox" id="tutor-hinglish" name="hinglish" {% if form_state.hinglish %}checked{% endif %}>
+      <span>Explain in Hinglish (Hindi + English mix in Latin script)</span>
+    </label>
+    <button class="button" type="submit" id="tutor-submit-btn">Explain with AI</button>
+  </form>
+
+  <article class="panel {% if not result %}hidden{% endif %}" id="tutor-result-card">
+    <div class="results-header">
+      <h2 id="tutor-res-title">{% if result %}{{ result.title }}{% endif %}</h2>
+      <button type="button" class="button outline small" id="save-tutor-note">Save to My Learning</button>
+    </div>
+    <p class="meta-text" id="tutor-res-summary">{% if result %}{{ result.summary }}{% endif %}</p>
+    <input type="hidden" id="tutor-prev-context" value="{% if result %}{{ result.title }}: {{ result.explanation }}{% endif %}">
+
+    <div class="tutor-section">
+      <h3>Explanation</h3>
+      <p id="tutor-res-explanation" style="white-space: pre-wrap;">{% if result %}{{ result.explanation }}{% endif %}</p>
+    </div>
+
+    <div class="tutor-section {% if not result or not result.examples %}hidden{% endif %}" id="tutor-examples-wrap">
+      <h3>Examples</h3>
+      <div id="tutor-examples">
+        {% if result %}
+          {% for ex in result.examples %}
+            <pre class="code-example">{{ ex }}</pre>
+          {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="tutor-section {% if not result or not result.use_cases %}hidden{% endif %}" id="tutor-use-cases-wrap">
+      <h3>Practical Use Cases</h3>
+      <ul id="tutor-use-cases">
+        {% if result %}
+          {% for item in result.use_cases %}<li>{{ item }}</li>{% endfor %}
+        {% endif %}
+      </ul>
+    </div>
+
+    <div class="tutor-section {% if not result or not result.revision_notes %}hidden{% endif %}" id="tutor-revision-wrap">
+      <h3>Revision Notes</h3>
+      <ul id="tutor-revision-notes">
+        {% if result %}
+          {% for item in result.revision_notes %}<li>{{ item }}</li>{% endfor %}
+        {% endif %}
+      </ul>
+    </div>
+
+    <div class="tutor-section {% if not result or not result.debugging_tips %}hidden{% endif %}" id="tutor-debug-wrap">
+      <h3>Debugging Tips</h3>
+      <ul id="tutor-debug-tips">
+        {% if result %}
+          {% for item in result.debugging_tips %}<li>{{ item }}</li>{% endfor %}
+        {% endif %}
+      </ul>
+    </div>
+
+    <div class="tutor-section">
+      <h3>Ask a Follow-up Question</h3>
+      <div class="chip-list" id="tutor-suggestions">
+        {% if result %}
+          {% for sq in result.follow_up_suggestions %}
+            <button type="button" class="chip-btn followup-chip" data-q="{{ sq }}">{{ sq }}</button>
+          {% endfor %}
+        {% endif %}
+      </div>
+      <form class="inline-form" id="tutor-followup-form">
+        <input type="text" id="tutor-followup-input" placeholder="Ask a follow-up question on this explanation..." required>
+        <button type="submit" class="button outline" id="tutor-followup-btn">Ask follow-up</button>
+      </form>
+    </div>
+  </article>
+
+  {% if recent_interactions %}
+  <section class="section-block">
+    <h2>Recent Tutor Topics</h2>
+    <div class="list-panel">
+      {% for item in recent_interactions %}
+        <div class="session-row clickable" onclick="window.location='{% url 'tutor' %}?topic={{ item.topic|urlencode }}'">
+          <div>
+            <strong>{{ item.topic }}</strong>
+            <span>{{ item.level|title }} · {{ item.mode|title }} · {% if item.hinglish %}Hinglish{% else %}English{% endif %}</span>
+          </div>
+          <time class="meta-text">{{ item.created_at|date:"M d, Y" }}</time>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'tutor.js' %}"></script>
+{% endblock %}
+

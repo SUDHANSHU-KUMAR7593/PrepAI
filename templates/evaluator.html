@@ -1,0 +1,120 @@
+{% extends "base_shell.html" %}
+{% block title %}Answer Evaluator - PrepAI{% endblock %}
+
+{% block content %}
+<section class="page narrow">
+  <header class="page-header">
+    <div>
+      <h1>AI Answer Evaluator</h1>
+      <p>Submit an interview question and your draft answer to find missing concepts and concrete improvements.</p>
+    </div>
+  </header>
+
+  <form class="panel form-grid" method="post" id="evaluator-form">
+    {% csrf_token %}
+    <label for="eval-topic">Topic / Subject
+      <input id="eval-topic" name="topic" value="{{ form_state.topic }}" placeholder="e.g. SQL Joins, REST APIs, OOP" required>
+    </label>
+    <label for="eval-difficulty">Difficulty
+      <select id="eval-difficulty" name="difficulty">
+        <option value="easy" {% if form_state.difficulty == 'easy' %}selected{% endif %}>Easy</option>
+        <option value="medium" {% if form_state.difficulty == 'medium' %}selected{% endif %}>Medium</option>
+        <option value="hard" {% if form_state.difficulty == 'hard' %}selected{% endif %}>Hard</option>
+      </select>
+    </label>
+    <label class="span-all" for="eval-question">Interview question
+      <input id="eval-question" name="question_text" value="{{ form_state.question_text }}" placeholder="Paste or type the interview question..." required>
+    </label>
+    <label class="span-all" for="eval-answer">Your answer
+      <textarea id="eval-answer" name="user_answer" rows="6" placeholder="Write your answer here..." required>{{ form_state.user_answer }}</textarea>
+    </label>
+    <button class="button" type="submit" id="eval-submit-btn">Evaluate my answer</button>
+  </form>
+
+  {% if evaluation %}
+  <article class="panel feedback">
+    <div class="feedback-head">
+      <strong>Evaluation Result</strong>
+      <span class="score">{{ evaluation.score }} / 10</span>
+    </div>
+
+    <div class="tutor-section">
+      <h3>Correctness Assessment</h3>
+      <p>{{ evaluation.correctness_assessment }}</p>
+    </div>
+
+    {% if evaluation.missing_concepts %}
+    <div class="tutor-section">
+      <h3>Missing Concepts</h3>
+      <ul>
+        {% for item in evaluation.missing_concepts %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if evaluation.technical_improvements %}
+    <div class="tutor-section">
+      <h3>Technical Improvements</h3>
+      <ul>
+        {% for item in evaluation.technical_improvements %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <div class="tutor-section">
+      <h3>Better Sample Answer</h3>
+      <div class="explanation-block">
+        <p>{{ evaluation.sample_answer }}</p>
+      </div>
+    </div>
+
+    {% if evaluation.suggested_topics %}
+    <div class="tutor-section">
+      <h3>Suggested Topics for Further Learning</h3>
+      <div class="chip-list">
+        {% for topic_name in evaluation.suggested_topics %}
+          <a class="chip-btn" href="{% url 'tutor' %}?topic={{ topic_name|urlencode }}">{{ topic_name }} →</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="disclaimer-note">
+      Note: AI evaluation provides educational feedback for self-improvement and is not equivalent to a recruiter's evaluation.
+    </div>
+  </article>
+  {% endif %}
+
+  {% if recent_evals %}
+  <section class="section-block">
+    <h2>Recent Answer Evaluations</h2>
+    <div class="list-panel">
+      {% for ev in recent_evals %}
+        <div class="session-row">
+          <div>
+            <strong>{{ ev.question_text|slice:":110" }}{% if ev.question_text|length > 110 %}...{% endif %}</strong>
+            <span>{{ ev.topic }} · {{ ev.difficulty|title }} · {{ ev.created_at|date:"M d, Y" }}</span>
+          </div>
+          <div class="row-right">
+            <span class="score-pill {% if ev.score >= 7 %}score-high{% elif ev.score >= 4 %}score-mid{% else %}score-low{% endif %}">{{ ev.score }}/10</span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('evaluator-form')?.addEventListener('submit', function() {
+    const btn = document.getElementById('eval-submit-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Evaluating...';
+    }
+  });
+</script>
+{% endblock %}
+

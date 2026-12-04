@@ -23,9 +23,18 @@
 
   const $ = (id) => document.getElementById(id);
 
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   function show(id) {
-    ["practice-setup", "practice-question", "practice-summary"].forEach(
-      (v) => ($(v).classList.toggle("hidden", v !== id))
+    ["practice-setup", "practice-question", "practice-summary"].forEach((v) =>
+      $(v)?.classList.toggle("hidden", v !== id)
     );
   }
 
@@ -35,17 +44,16 @@
 
     $("pq-counter").textContent = `Question ${state.index + 1} of ${questions.length}`;
     $("pq-text").textContent = questionText;
-    $("pq-progress").style.width = `${((state.index) / questions.length) * 100}%`;
+    $("pq-progress").style.width = `${(state.index / questions.length) * 100}%`;
     $("pq-feedback").classList.add("hidden");
     $("pq-actions").classList.remove("hidden");
     $("pq-submit").disabled = false;
 
-    // Reset answer
     $("pq-answer").value = "";
     $("pq-answer").disabled = false;
-    $("pq-next").textContent = state.index + 1 >= questions.length ? "View summary" : "Next question";
+    $("pq-next").textContent =
+      state.index + 1 >= questions.length ? "View summary" : "Next question";
 
-    // MCQ mode
     const mcqWrap = $("pq-mcq-options");
     const answerWrap = $("pq-answer-wrap");
     const codingWrap = $("pq-coding-details");
@@ -63,19 +71,19 @@
           (k) =>
             `<label class="mcq-practice-option">
               <input type="radio" name="mcq-answer" value="${k}">
-              <span><strong>${k}.</strong> ${q.options[k]}</span>
+              <span><strong>${k}.</strong> ${escapeHtml(q.options[k])}</span>
             </label>`
         )
         .join("");
     }
 
-    if (qtype === "coding" && q.constraints) {
+    if (qtype === "coding" && (q.constraints || q.example)) {
       codingWrap.classList.remove("hidden");
       $("pq-constraints").innerHTML = q.constraints
-        ? `<h4>Constraints</h4><p>${q.constraints}</p>`
+        ? `<h4>Constraints</h4><p>${escapeHtml(q.constraints)}</p>`
         : "";
       $("pq-example").innerHTML = q.example
-        ? `<h4>Example</h4><pre>${q.example}</pre>`
+        ? `<h4>Example</h4><pre>${escapeHtml(q.example)}</pre>`
         : "";
     }
 
@@ -111,7 +119,10 @@
           timeTaken,
         }),
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || "Could not submit answer");
+      }
 
       state.answers.push({
         index: state.index,
@@ -131,9 +142,7 @@
     $("pq-actions").classList.add("hidden");
     $("pq-feedback").classList.remove("hidden");
 
-    const q = questions[state.index];
     let html = "";
-
     if (data.is_correct !== null && data.is_correct !== undefined) {
       html += `<div class="practice-result ${data.is_correct ? "correct" : "incorrect"}">
         <strong>${data.is_correct ? "✓ Correct!" : "✗ Incorrect"}</strong>
@@ -142,19 +151,18 @@
 
     if (data.feedback) {
       if (data.feedback.correct_answer) {
-        html += `<p><strong>Correct answer:</strong> ${data.feedback.correct_answer}</p>`;
-      }
-      if (data.feedback.explanation) {
-        html += `<div class="explanation-block"><strong>Explanation:</strong><p>${data.feedback.explanation}</p></div>`;
+        html += `<p><strong>Correct answer:</strong> ${escapeHtml(data.feedback.correct_answer)}</p>`;
       }
       if (data.feedback.model_answer) {
-        html += `<div class="explanation-block"><strong>Model answer:</strong><p>${data.feedback.model_answer}</p></div>`;
+        html += `<div class="explanation-block"><strong>Model answer:</strong><p>${escapeHtml(data.feedback.model_answer)}</p></div>`;
+      }
+      if (data.feedback.explanation) {
+        html += `<div class="explanation-block"><strong>Explanation:</strong><p>${escapeHtml(data.feedback.explanation)}</p></div>`;
       }
     }
 
     $("pq-fb-result").innerHTML = html;
 
-    // Highlight correct MCQ option
     if (qtype === "mcq" && data.feedback?.correct_answer) {
       document.querySelectorAll(".mcq-practice-option").forEach((opt) => {
         const radio = opt.querySelector("input");
@@ -189,14 +197,13 @@
         else if (a.is_correct === false) badge = '<span class="badge badge-danger">Incorrect</span>';
         else badge = '<span class="badge badge-type">Completed</span>';
         return `<article class="panel">
-          <div class="feedback-head"><strong>${i + 1}. ${qText}</strong>${badge}</div>
-          <p><strong>Your answer:</strong> ${a.answer || "(skipped)"}</p>
+          <div class="feedback-head"><strong>${i + 1}. ${escapeHtml(qText)}</strong>${badge}</div>
+          <p><strong>Your answer:</strong> ${escapeHtml(a.answer || "(skipped)")}</p>
         </article>`;
       })
       .join("");
   }
 
-  // Event listeners
   $("start-practice")?.addEventListener("click", () => {
     state.index = 0;
     state.answers = [];

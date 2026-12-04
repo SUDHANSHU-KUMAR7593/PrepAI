@@ -1,22 +1,25 @@
 """Tests for question generation, library, practice mode, and bookmarks."""
 
 import json
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from models import Bookmark, PracticeAttempt, QuestionSession
+import pytest
+
+from services.ai_service import AIService, AIServiceError, _normalize_schema
+from core.models import Bookmark, PracticeAttempt, QuestionSession
 
 
 def test_question_generator_empty_topic(auth_client):
     res = auth_client.post(
         "/questions",
         data={"topic": "", "question_type": "technical", "difficulty": "medium", "count": "5"},
-        follow_redirects=True,
+        follow=True,
     )
     assert res.status_code == 200
-    assert b"Topic is required" in res.data
+    assert b"Topic is required" in res.content
 
 
-@patch("app.get_ai_service")
+@patch("core.views.get_ai_service")
 def test_generate_technical_questions(mock_get_ai, auth_client, test_user):
     mock_ai = mock_get_ai.return_value
     mock_ai.generate_questions_with_answers.return_value = [
@@ -37,20 +40,19 @@ def test_generate_technical_questions(mock_get_ai, auth_client, test_user):
             "difficulty": "medium",
             "count": "1",
         },
-        follow_redirects=True,
+        follow=True,
     )
     assert res.status_code == 200
-    assert b"Generated 1 questions with AI" in res.data
-    assert b"What is dependency injection?" in res.data
+    assert b"Generated 1 questions with AI" in res.content
+    assert b"What is dependency injection?" in res.content
 
-    # Verify saved in DB
-    session = QuestionSession.query.filter_by(user_id=test_user.id).first()
+    session = QuestionSession.objects.filter(user=test_user).first()
     assert session is not None
     assert session.topic == "Software Architecture"
     assert session.question_type == "technical"
 
 
-@patch("app.get_ai_service")
+@patch("core.views.get_ai_service")
 def test_generate_mcq_questions(mock_get_ai, auth_client, test_user):
     mock_ai = mock_get_ai.return_value
     mock_ai.generate_mcq_questions.return_value = [
@@ -71,19 +73,19 @@ def test_generate_mcq_questions(mock_get_ai, auth_client, test_user):
             "difficulty": "easy",
             "count": "1",
         },
-        follow_redirects=True,
+        follow=True,
     )
     assert res.status_code == 200
-    assert b"Which HTTP method is idempotent?" in res.data
+    assert b"Which HTTP method is idempotent?" in res.content
 
-    session = QuestionSession.query.filter_by(user_id=test_user.id, question_type="mcq").first()
+    session = QuestionSession.objects.filter(user=test_user, question_type="mcq").first()
     assert session is not None
     assert "POST" in session.questions
 
 
-def test_session_detail_and_library(auth_client, test_user, db):
-    qs = QuestionSession(
-        user_id=test_user.id,
+def test_session_detail_and_library(auth_client, test_user):
+    qs = QuestionSession.objects.create(
+        user=test_user,
         topic="Database Indexing",
         question_type="technical",
         difficulty="hard",
@@ -94,57 +96,50 @@ def test_session_detail_and_library(auth_client, test_user, db):
             }
         ]),
     )
-    db.session.add(qs)
-    db.session.commit()
 
-    # Session detail
     res = auth_client.get(f"/session/{qs.id}")
     assert res.status_code == 200
-    assert b"Database Indexing" in res.data
-    assert b"B+ Tree" in res.data
+    assert b"Database Indexing" in res.content
+    assert b"B+ Tree" in res.content
 
-    # Library search
     res = auth_client.get("/library?search=Database")
     assert res.status_code == 200
-    assert b"Database Indexing" in res.data
+    assert b"Database Indexing" in res.content
 
 
-def test_bookmark_toggle_api(auth_client, test_user, db):
-    qs = QuestionSession(
-        user_id=test_user.id,
+def test_bookmark_toggle_api(auth_client, test_user):
+    qs = QuestionSession.objects.create(
+        user=test_user,
         topic="Cloud Computing",
         question_type="technical",
         difficulty="medium",
         questions=json.dumps([{"question": "What is serverless?"}]),
     )
-    db.session.add(qs)
-    db.session.commit()
 
-    # Toggle bookmark ON
     res = auth_client.post(
         "/api/bookmark/toggle",
-        json={"sessionId": qs.id, "questionIndex": 0},
+        data=json.dumps({"sessionId": qs.id, "questionIndex": 0}),
+        content_type="application/json",
     )
     assert res.status_code == 200
-    data = res.get_json()
+    data = res.json()
     assert data["bookmarked"] is True
-    assert Bookmark.query.filter_by(session_id=qs.id, question_index=0).count() == 1
+    assert Bookmark.objects.filter(session=qs, question_index=0).count() == 1
 
-    # Toggle bookmark OFF
     res = auth_client.post(
         "/api/bookmark/toggle",
-        json={"sessionId": qs.id, "questionIndex": 0},
+        data=json.dumps({"sessionId": qs.id, "questionIndex": 0}),
+        content_type="application/json",
     )
     assert res.status_code == 200
-    data = res.get_json()
+    data = res.json()
     assert data["bookmarked"] is False
-    assert Bookmark.query.filter_by(session_id=qs.id, question_index=0).count() == 0
+    assert Bookmark.objects.filter(session=qs, question_index=0).count() == 0
 
 
-def test_practice_submit_mcq_and_subjective(auth_client, test_user, db):
-    # MCQ session
-    qs_mcq = QuestionSession(
-        user_id=test_user.id,
+def test_practice_submit_mcq_and_subjective(auth_client, test_user):
+    qs_mcq = QuestionSession.objects.create(
+        user=test_user,
         topic="Python",
         question_type="mcq",
         difficulty="easy",
@@ -157,48 +152,41 @@ def test_practice_submit_mcq_and_subjective(auth_client, test_user, db):
             }
         ]),
     )
-    db.session.add(qs_mcq)
-    db.session.commit()
 
-    # Correct submission
     res = auth_client.post(
         "/api/practice/submit",
-        json={
+        data=json.dumps({
             "sessionId": qs_mcq.id,
             "questionIndex": 0,
             "answer": "A",
             "timeTaken": 15,
-        },
+        }),
+        content_type="application/json",
     )
     assert res.status_code == 200
-    data = res.get_json()
+    data = res.json()
     assert data["is_correct"] is True
     assert data["score"] == 10.0
 
-    # Incorrect submission
     res = auth_client.post(
         "/api/practice/submit",
-        json={
+        data=json.dumps({
             "sessionId": qs_mcq.id,
             "questionIndex": 0,
             "answer": "B",
             "timeTaken": 10,
-        },
+        }),
+        content_type="application/json",
     )
     assert res.status_code == 200
-    data = res.get_json()
+    data = res.json()
     assert data["is_correct"] is False
     assert data["score"] == 0.0
 
-    # Verify attempts in DB
-    attempts = PracticeAttempt.query.filter_by(user_id=test_user.id).all()
-    assert len(attempts) == 2
+    assert PracticeAttempt.objects.filter(user=test_user).count() == 2
 
 
 # ── Regression tests for HTTP 400 root cause & Gemini error handling ──────
-
-from unittest.mock import MagicMock
-from ai_service import AIService, AIServiceError, _normalize_schema
 
 
 def test_schema_normalization_converts_lowercase_types_to_uppercase():
@@ -244,10 +232,9 @@ def test_ai_service_diagnoses_groq_key_on_http_400(mock_post):
     mock_post.return_value = mock_resp
 
     service = AIService(api_key="gsk_12345testkey", model="gemini-1.5-flash")
-    import pytest
     with pytest.raises(AIServiceError) as exc_info:
         service.generate_questions_with_answers("Algorithms", "technical", "medium", 2)
-    
+
     assert "Groq key format" in str(exc_info.value)
     assert "AIzaSy" in str(exc_info.value)
     assert exc_info.value.status_code == 400
@@ -263,7 +250,6 @@ def test_ai_service_handles_model_not_found_404(mock_post):
     mock_post.return_value = mock_resp
 
     service = AIService(api_key="AIzaSyValidFormatKey", model="gemini-invalid")
-    import pytest
     with pytest.raises(AIServiceError) as exc_info:
         service.generate_questions_with_answers("OOP", "technical", "easy", 2)
     assert "was not found" in str(exc_info.value)
@@ -280,7 +266,6 @@ def test_ai_service_handles_rate_limit_429(mock_post):
     mock_post.return_value = mock_resp
 
     service = AIService(api_key="AIzaSyValidFormatKey", model="gemini-1.5-flash")
-    import pytest
     with pytest.raises(AIServiceError) as exc_info:
         service.generate_questions_with_answers("OOP", "technical", "easy", 2)
     assert "rate limit" in str(exc_info.value).lower()
@@ -298,14 +283,13 @@ def test_ai_service_handles_malformed_response(mock_post):
     mock_post.return_value = mock_resp
 
     service = AIService(api_key="AIzaSyValidFormatKey", model="gemini-1.5-flash")
-    import pytest
     with pytest.raises(AIServiceError) as exc_info:
         service.generate_questions_with_answers("OOP", "technical", "easy", 2)
     assert "did not return valid questions" in str(exc_info.value)
 
 
-@patch("app.get_ai_service")
-def test_generate_coding_and_behavioral_types(mock_get_ai, auth_client, test_user):
+@patch("core.views.get_ai_service")
+def test_generate_coding_and_behavioral_types(mock_get_ai, auth_client):
     mock_ai = mock_get_ai.return_value
     mock_ai.generate_coding_questions.return_value = [
         {
@@ -318,25 +302,23 @@ def test_generate_coding_and_behavioral_types(mock_get_ai, auth_client, test_use
     res = auth_client.post(
         "/questions",
         data={"topic": "Data Structures", "question_type": "coding", "difficulty": "hard", "count": "1"},
-        follow_redirects=True,
+        follow=True,
     )
     assert res.status_code == 200
-    assert b"LRU Cache" in res.data
+    assert b"LRU Cache" in res.content
 
 
-@patch("app.get_ai_service")
-@patch("extensions.db.session.commit")
-def test_db_persistence_failure_handled_gracefully(mock_commit, mock_get_ai, auth_client):
+@patch("core.views.get_ai_service")
+@patch("core.models.QuestionSession.objects.create")
+def test_db_persistence_failure_handled_gracefully(mock_create, mock_get_ai, auth_client):
     mock_ai = mock_get_ai.return_value
     mock_ai.generate_questions_with_answers.return_value = [{"question": "Q1", "answer": "A1"}]
-    mock_commit.side_effect = Exception("MySQL connection dropped")
+    mock_create.side_effect = Exception("Database connection dropped")
 
     res = auth_client.post(
         "/questions",
         data={"topic": "Testing", "question_type": "technical", "difficulty": "easy", "count": "1"},
-        follow_redirects=True,
+        follow=True,
     )
     assert res.status_code == 200
-    # Should render results with a warning rather than crashing 500
-    assert b"could not be saved" in res.data.lower() or b"database issue" in res.data.lower()
-
+    assert b"could not be saved" in res.content.lower() or b"database issue" in res.content.lower()

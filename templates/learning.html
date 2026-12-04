@@ -1,0 +1,182 @@
+{% extends "base_shell.html" %}
+{% load prepai_extras %}
+{% block title %}My Learning - PrepAI{% endblock %}
+
+{% block content %}
+<section class="page" id="learning-app" data-csrf="{{ csrf_token }}">
+  <header class="page-header">
+    <div>
+      <h1>My Learning</h1>
+      <p>Your saved AI explanations, personal revision notes, and bookmarked questions.</p>
+    </div>
+    <div class="actions">
+      <a class="button outline" href="{% url 'tutor' %}">Open AI Tutor</a>
+    </div>
+  </header>
+
+  <form class="filter-bar panel" method="get" action="{% url 'learning' %}">
+    <div class="filter-group">
+      <input type="text" name="search" value="{{ search }}" placeholder="Search notes and bookmarks..." class="filter-input">
+      <button class="button" type="submit">Search</button>
+      {% if search %}
+        <a class="button outline" href="{% url 'learning' %}">Clear</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <div class="two-col">
+    <section>
+      <h2>Create or Update Revision Note</h2>
+      <form class="panel form-grid" method="post" id="note-form">
+        {% csrf_token %}
+        <input type="hidden" name="note_id" id="note-id-input" value="">
+        <label class="span-all" for="note-title">Title
+          <input id="note-title" name="title" placeholder="e.g. ACID Properties Cheat Sheet" required>
+        </label>
+        <label class="span-all" for="note-topic">Topic (optional)
+          <input id="note-topic" name="topic" placeholder="e.g. DBMS">
+        </label>
+        <label class="span-all" for="note-content">Revision notes
+          <textarea id="note-content" name="content" rows="5" placeholder="Write key takeaways, formulas, or explanations..." required></textarea>
+        </label>
+        <div class="actions span-all">
+          <button class="button" type="submit" id="note-save-btn">Save note</button>
+          <button class="button outline hidden" type="button" id="note-cancel-edit">Cancel edit</button>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Saved Notes ({{ notes|length }})</h2>
+      {% if not notes %}
+        <div class="empty-state panel">
+          <div class="empty-icon">📝</div>
+          <h3>No revision notes yet</h3>
+          <p>Save explanations from AI Tutor or add your own personal revision notes.</p>
+        </div>
+      {% else %}
+        {% for note in notes %}
+          <article class="note-card">
+            <div class="note-head">
+              <div>
+                <strong>{{ note.title }}</strong>
+                <div class="meta-text">
+                  {% if note.topic %}{{ note.topic }} · {% endif %}
+                  <span class="badge badge-type">{{ note.source_type|title }}</span>
+                  {% if note.hinglish %}<span class="badge badge-warning">Hinglish</span>{% endif %}
+                </div>
+              </div>
+              <div class="actions">
+                <button type="button" class="button ghost small edit-note-btn"
+                        data-id="{{ note.id }}"
+                        data-title="{{ note.title }}"
+                        data-topic="{{ note.topic }}"
+                        data-content="{{ note.content }}">Edit</button>
+                <form method="post" action="{% url 'note_delete' note_id=note.id %}" style="margin:0;">
+                  {% csrf_token %}
+                  <button type="submit" class="button danger small">Delete</button>
+                </form>
+              </div>
+            </div>
+            <div class="note-content">{{ note.content }}</div>
+            <small class="meta-text">Updated {{ note.updated_at|date:"M d, Y" }}</small>
+          </article>
+        {% endfor %}
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="section-block">
+    <h2>Bookmarked Questions ({{ bookmark_items|length }})</h2>
+    {% if not bookmark_items %}
+      <div class="empty-state panel">
+        <div class="empty-icon">🔖</div>
+        <h3>No bookmarked questions yet</h3>
+        <p>Bookmark questions while reviewing a generated set to revisit them here.</p>
+        <a class="button outline" href="{% url 'library' %}">Browse question library</a>
+      </div>
+    {% else %}
+      <div class="list-panel">
+        {% for item in bookmark_items %}
+          <div class="session-row" id="bm-row-{{ item.bookmark_id }}">
+            <div style="flex: 1;">
+              <strong>{{ item.question|q_text|slice:":140" }}{% if item.question|q_text|length > 140 %}...{% endif %}</strong>
+              <span>{{ item.topic }} · {{ item.question_type|replace_dash|title }} · {{ item.difficulty|title }}</span>
+              <div class="inline-form" style="margin-top: 8px;">
+                <input type="text" class="bm-note-input" value="{{ item.note }}" placeholder="Add personal revision note for this question..." data-bm-id="{{ item.bookmark_id }}">
+                <button type="button" class="button outline small save-bm-note" data-bm-id="{{ item.bookmark_id }}">Save note</button>
+              </div>
+            </div>
+            <div class="row-right">
+              <a class="button ghost small" href="{% url 'session_detail' session_id=item.session_id %}">Session</a>
+              <a class="button outline small" href="{% url 'practice' session_id=item.session_id %}">Practice</a>
+              <button type="button" class="button danger small remove-bm-btn"
+                      data-session="{{ item.session_id }}"
+                      data-index="{{ item.question_index }}"
+                      data-row="bm-row-{{ item.bookmark_id }}">Remove</button>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const root = document.getElementById('learning-app');
+  const csrf = root?.dataset.csrf || '';
+
+  document.querySelectorAll('.edit-note-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('note-id-input').value = btn.dataset.id;
+      document.getElementById('note-title').value = btn.dataset.title;
+      document.getElementById('note-topic').value = btn.dataset.topic;
+      document.getElementById('note-content').value = btn.dataset.content;
+      document.getElementById('note-save-btn').textContent = 'Update note';
+      document.getElementById('note-cancel-edit').classList.remove('hidden');
+      document.getElementById('note-title').focus();
+    });
+  });
+
+  document.getElementById('note-cancel-edit')?.addEventListener('click', () => {
+    document.getElementById('note-id-input').value = '';
+    document.getElementById('note-form').reset();
+    document.getElementById('note-save-btn').textContent = 'Save note';
+    document.getElementById('note-cancel-edit').classList.add('hidden');
+  });
+
+  document.querySelectorAll('.save-bm-note').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const bmId = btn.dataset.bmId;
+      const input = document.querySelector(`.bm-note-input[data-bm-id="${bmId}"]`);
+      const resp = await fetch('/api/bookmark/note', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ bookmarkId: bmId, note: input?.value || '' })
+      });
+      if (resp.ok) {
+        btn.textContent = 'Saved ✓';
+        setTimeout(() => { btn.textContent = 'Save note'; }, 2000);
+      }
+    });
+  });
+
+  document.querySelectorAll('.remove-bm-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const resp = await fetch('/api/bookmark/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ sessionId: btn.dataset.session, questionIndex: Number(btn.dataset.index) })
+      });
+      if (resp.ok) {
+        document.getElementById(btn.dataset.row)?.remove();
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}
+

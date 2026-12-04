@@ -20,20 +20,34 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
-function show(id) {
-  ["setup-view", "interview-view", "summary-view"].forEach((view) => $(view).classList.toggle("hidden", view !== id));
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
+
+function show(id) {
+  ["setup-view", "interview-view", "summary-view"].forEach((view) =>
+    $(view)?.classList.toggle("hidden", view !== id)
+  );
+}
+
 function toast(message) {
   const node = document.createElement("div");
-  node.className = "flash success runtime";
+  node.className = "flash error runtime";
   node.textContent = message;
   document.body.appendChild(node);
   setTimeout(() => {
-    node.style.transition = 'opacity 0.5s ease';
-    node.style.opacity = '0';
-    setTimeout(() => node.remove(), 500);
-  }, 7000);
+    node.style.transition = "opacity 0.4s ease";
+    node.style.opacity = "0";
+    setTimeout(() => node.remove(), 400);
+  }, 6000);
 }
+
 function api(path, body) {
   return fetch(path, {
     method: "POST",
@@ -144,7 +158,8 @@ function renderQuestion() {
   $("question-text").textContent = state.questions[state.index];
   $("feedback-card").classList.add("hidden");
   $("answer-actions").classList.remove("hidden");
-  $("next-question").textContent = state.index + 1 >= state.questions.length ? "View summary" : "Next question";
+  $("next-question").textContent =
+    state.index + 1 >= state.questions.length ? "View summary" : "Next question";
   if (isVoice) {
     state.transcript = "";
     state.interim = "";
@@ -158,12 +173,17 @@ function renderQuestion() {
 }
 
 function renderRubric(rubric) {
-  $("rubric").innerHTML = ["clarity", "relevance", "conciseness"]
+  const labels = {
+    relevance: "Technical Correctness",
+    clarity: "Clarity",
+    conciseness: "Completeness",
+  };
+  $("rubric").innerHTML = ["relevance", "clarity", "conciseness"]
     .map((key) => {
-      const label = key.charAt(0).toUpperCase() + key.slice(1);
-      const value = Number(rubric[key] || 0).toFixed(1);
-      const note = rubric[`${key}_note`] || "";
-      return `<div><strong>${label}<span>${value} / 10</span></strong><i style="width:${value * 10}%"></i><p>${note}</p></div>`;
+      const label = labels[key];
+      const value = Math.max(0, Math.min(10, Number(rubric[key] || 0))).toFixed(1);
+      const note = escapeHtml(rubric[`${key}_note`] || "");
+      return `<div><strong>${escapeHtml(label)}<span>${value} / 10</span></strong><i style="width:${Number(value) * 10}%"></i><p>${note}</p></div>`;
     })
     .join("");
 }
@@ -176,16 +196,17 @@ function renderFeedback(feedback) {
   $("answer-actions").classList.add("hidden");
   $("feedback-card").classList.remove("hidden");
   $("feedback-score").textContent = `${Number(feedback.score).toFixed(1)} / 10`;
-  renderRubric(feedback.rubric);
-  $("feedback-strengths").textContent = feedback.strengths;
-  $("feedback-improvements").textContent = feedback.improvements;
-  $("feedback-ideal").textContent = feedback.idealAnswer;
+  renderRubric(feedback.rubric || {});
+  $("feedback-strengths").textContent = feedback.strengths || "";
+  $("feedback-improvements").textContent = feedback.improvements || "";
+  $("feedback-ideal").textContent = feedback.idealAnswer || "";
 }
 
 async function submitAnswer(timedOut = false) {
   const answer = currentAnswer();
   const elapsed = Math.min(state.seconds, Math.round((Date.now() - state.startedAt) / 1000));
   $("submit-answer").disabled = true;
+  $("skip-answer").disabled = true;
   try {
     const feedback = await api("/api/mock-interview/submit", {
       interviewId: state.interviewId,
@@ -196,11 +217,11 @@ async function submitAnswer(timedOut = false) {
     state.history.push({ ...feedback, question: state.questions[state.index], transcript: answer });
     renderFeedback(feedback);
     if (timedOut) toast("Time is up. Answer submitted.");
-    if (feedback.mode === "local") toast("Feedback generated in local practice mode.");
   } catch (error) {
     toast(error.message);
   } finally {
     $("submit-answer").disabled = false;
+    $("skip-answer").disabled = false;
   }
 }
 
@@ -213,8 +234,10 @@ function renderSummary() {
   $("overall-score").textContent = `${overall.toFixed(1)} / 10`;
   $("history").innerHTML = state.history
     .map((item, index) => {
-      const transcript = isVoice ? `<details><summary>Your transcript</summary><p>${item.transcript || "(no speech captured)"}</p></details>` : "";
-      return `<article class="panel"><div class="feedback-head"><strong>${index + 1}. ${item.question}</strong><span class="score">${Number(item.score).toFixed(1)} / 10</span></div>${transcript}<p><b>Strengths:</b> ${item.strengths}</p><p><b>Improvements:</b> ${item.improvements}</p><p><b>Suitable answer:</b> ${item.idealAnswer}</p></article>`;
+      const transcript = isVoice
+        ? `<details><summary>Your transcript</summary><p>${escapeHtml(item.transcript || "(no speech captured)")}</p></details>`
+        : "";
+      return `<article class="panel"><div class="feedback-head"><strong>${index + 1}. ${escapeHtml(item.question)}</strong><span class="score">${Number(item.score).toFixed(1)} / 10</span></div>${transcript}<p><b>Strengths:</b> ${escapeHtml(item.strengths)}</p><p><b>Improvements:</b> ${escapeHtml(item.improvements)}</p><p><b>Model answer:</b> ${escapeHtml(item.idealAnswer)}</p></article>`;
     })
     .join("");
 }
@@ -225,7 +248,8 @@ $("start-form")?.addEventListener("submit", async (event) => {
   const payload = Object.fromEntries(form.entries());
   payload.count = Number(payload.count);
   payload.secondsPerQuestion = Number(payload.secondsPerQuestion);
-  event.submitter.disabled = true;
+  const submitBtn = event.submitter || event.currentTarget.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
   try {
     const response = await api("/api/mock-interview/start", payload);
     state.interviewId = response.id;
@@ -235,13 +259,13 @@ $("start-form")?.addEventListener("submit", async (event) => {
     state.history = [];
     show("interview-view");
     renderQuestion();
-    if (response.mode === "local") toast("Interview started in local practice mode.");
   } catch (error) {
     toast(error.message);
   } finally {
-    event.submitter.disabled = false;
+    if (submitBtn) submitBtn.disabled = false;
   }
 });
+
 $("submit-answer")?.addEventListener("click", () => submitAnswer(false));
 $("skip-answer")?.addEventListener("click", () => submitAnswer(false));
 $("next-question")?.addEventListener("click", () => {
@@ -256,7 +280,9 @@ $("restart")?.addEventListener("click", () => {
   clearInterval(state.timerId);
   show("setup-view");
 });
-$("mic-toggle")?.addEventListener("click", () => (state.listening ? stopListening() : startListening()));
+$("mic-toggle")?.addEventListener("click", () =>
+  state.listening ? stopListening() : startListening()
+);
 $("speak-question")?.addEventListener("click", () => speak(state.questions[state.index]));
 
 if (isVoice && !recognitionCtor()) {

@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% set title = "PrepAI - AI Interview Preparation" %}
+{% block title %}PrepAI - AI Interview Preparation{% endblock %}
 
 {% block public_content %}
 <header class="topbar">
-  <a class="brand" href="{{ url_for('index') }}">
+  <a class="brand" href="{% url 'index' %}">
     <span class="brand-mark">✦</span>
     <span>PrepAI</span>
   </a>
   <nav class="top-actions">
-    <a class="button ghost" href="{{ url_for('auth', mode='signin') }}">Sign in</a>
-    <a class="button" href="{{ url_for('auth', mode='signup') }}">Get started</a>
+    <a class="button ghost" href="{% url 'auth' %}?mode=signin">Sign in</a>
+    <a class="button" href="{% url 'auth' %}?mode=signup">Get started</a>
   </nav>
 </header>
 
@@ -21,7 +21,7 @@
       Generate realistic interview questions, practice timed mock interviews, and track your placement prep in one focused workspace.
     </p>
     <div class="hero-actions">
-      <a class="button large" href="{{ url_for('auth', mode='signup') }}">Start practicing free</a>
+      <a class="button large" href="{% url 'auth' %}?mode=signup">Start practicing free</a>
       <a class="button outline large" href="#features">See features</a>
     </div>
     <div class="product-preview">

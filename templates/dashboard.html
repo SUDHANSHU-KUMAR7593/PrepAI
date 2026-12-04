@@ -1,88 +1,111 @@
-{% extends "base.html" %}
-{% set shell = true %}
-{% set title = "Dashboard - PrepAI" %}
+{% extends "base_shell.html" %}
+{% load prepai_extras %}
+{% block title %}Dashboard - PrepAI{% endblock %}
 
 {% block content %}
 <section class="page">
   <header class="page-header">
     <div>
-      <h1>Welcome back{% if current_user.full_name %}, {{ current_user.full_name.split(" ")[0] }}{% endif %}</h1>
-      <p>Pick up where you left off, or generate a fresh set.</p>
+      <h1>Welcome back{% if request.user.full_name %}, {{ request.user.full_name|first_name }}{% endif %}</h1>
+      <p>Track your preparation, focus on weak topics, and practice consistently.</p>
     </div>
     <div class="actions">
-      <a class="button outline" href="{{ url_for('mock_interview') }}">Mock interview</a>
-      <a class="button" href="{{ url_for('questions') }}">Generate questions</a>
+      <a class="button outline" href="{% url 'tutor' %}">Ask AI Tutor</a>
+      <a class="button outline" href="{% url 'mock_interview' %}">Mock interview</a>
+      <a class="button" href="{% url 'questions' %}">Generate questions</a>
     </div>
   </header>
 
   <div class="stats">
     <article>
-      <span>Sessions</span>
-      <strong>{{ sessions|length }}</strong>
-    </article>
-    <article>
-      <span>Questions practiced</span>
-      <strong>{{ total_questions }}</strong>
-    </article>
-    <article>
-      <span>Unique topics</span>
-      <strong>{{ topics }}</strong>
+      <span>Question sets</span>
+      <strong>{{ total_sessions }}</strong>
     </article>
     <article>
       <span>Practice attempts</span>
       <strong>{{ total_attempts }}</strong>
     </article>
     <article>
-      <span>Accuracy</span>
+      <span>Quiz accuracy</span>
       <strong>{{ accuracy }}%</strong>
     </article>
     <article>
-      <span>Bookmarks</span>
-      <strong>{{ bookmark_count }}</strong>
+      <span>Average score</span>
+      <strong>{% if avg_quiz_score is not None %}{{ avg_quiz_score }}/10{% else %}—{% endif %}</strong>
     </article>
+    <article>
+      <span>Completed interviews</span>
+      <strong>{{ completed_interviews_count }}</strong>
+    </article>
+    <article>
+      <span>Notes &amp; Bookmarks</span>
+      <strong>{{ notes_count|add:bookmark_count }}</strong>
+    </article>
+  </div>
+
+  <div class="two-col">
+    <section class="section-block">
+      <div class="section-head-row">
+        <h2>Recommended Next Steps</h2>
+        <a class="button ghost small" href="{% url 'progress' %}">View full progress</a>
+      </div>
+      <div class="rec-list">
+        {% for rec in recommendations %}
+          <article class="rec-card kind-{{ rec.kind }}">
+            <div>
+              <div class="rec-meta">{{ rec.reason }}</div>
+              <strong>{{ rec.title }}</strong>
+              <p>{{ rec.action }}</p>
+            </div>
+            <a class="button outline small" href="{{ rec.url }}">{{ rec.cta }}</a>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="section-block">
+      <h2>Recent Learning Activities</h2>
+      <div class="list-panel">
+        {% if not recent_activities %}
+          <div class="empty">
+            <p>No activity yet. Start with AI Tutor or generate your first practice set.</p>
+          </div>
+        {% else %}
+          {% for act in recent_activities %}
+            <div class="session-row clickable" onclick="window.location='{{ act.url }}'">
+              <div>
+                <strong>{{ act.title }}</strong>
+                <span>{{ act.type }} · {{ act.detail }}</span>
+              </div>
+              <time class="meta-text">{{ act.created_at|date:"M d" }}</time>
+            </div>
+          {% endfor %}
+        {% endif %}
+      </div>
+    </section>
   </div>
 
   {% if topic_performance %}
   <section class="section-block">
-    <h2>Performance by topic</h2>
-    <p class="section-subtitle">Topics sorted by accuracy — weakest first. Focus on these areas.</p>
+    <div class="section-head-row">
+      <h2>Topic-wise Performance</h2>
+      <a class="button ghost small" href="{% url 'progress' %}">Analyze weak areas</a>
+    </div>
+    <p class="section-subtitle">Sorted weakest first based on your recorded practice attempts, evaluations, and mock interviews.</p>
     <div class="topic-grid">
-      {% for tp in topic_performance[:8] %}
-      <div class="topic-card {{ 'weak' if tp.accuracy < 50 else 'strong' if tp.accuracy >= 80 else '' }}">
+      {% for tp in topic_performance|slice:":6" %}
+      <div class="topic-card {% if tp.strength_pct < 60 %}weak{% elif tp.strength_pct >= 80 %}strong{% endif %}">
         <div class="topic-card-header">
           <strong>{{ tp.topic|title }}</strong>
-          <span class="topic-badge {{ 'badge-danger' if tp.accuracy < 50 else 'badge-success' if tp.accuracy >= 80 else 'badge-warning' }}">{{ tp.accuracy }}%</span>
+          <span class="topic-badge {% if tp.strength_pct < 60 %}badge-danger{% elif tp.strength_pct >= 80 %}badge-success{% else %}badge-warning{% endif %}">{{ tp.strength_pct }}%</span>
         </div>
         <div class="topic-meta">
           <span>{{ tp.total }} attempts</span>
-          <span>{{ tp.correct }} correct</span>
-          {% if tp.avg_score %}<span>Avg: {{ tp.avg_score }}/10</span>{% endif %}
+          {% if tp.has_accuracy %}<span>{{ tp.correct }}/{{ tp.graded }} correct</span>{% endif %}
+          {% if tp.avg_score is not None %}<span>Avg: {{ tp.avg_score }}/10</span>{% endif %}
         </div>
         <div class="topic-bar">
-          <div class="topic-bar-fill" style="width: {{ tp.accuracy }}%"></div>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-
-  {% if interviews %}
-  <section class="section-block">
-    <h2>Recent mock interviews</h2>
-    <div class="list-panel">
-      {% for iv in interviews %}
-      <div class="session-row">
-        <div>
-          <strong>{{ iv.topic }}</strong>
-          <span>{{ iv.question_type|replace("-", " ")|title }} · {{ iv.difficulty|title }} · {{ iv.num_questions }} questions</span>
-        </div>
-        <div class="row-right">
-          {% if iv.overall_score is not none %}
-            <span class="score-pill {{ 'score-high' if iv.overall_score >= 7 else 'score-mid' if iv.overall_score >= 4 else 'score-low' }}">{{ iv.overall_score }}/10</span>
-          {% endif %}
-          <span class="status-pill {{ iv.status }}">{{ iv.status|replace("_", " ")|title }}</span>
-          <time>{{ iv.created_at[:10] }}</time>
+          <div class="topic-bar-fill" style="width: {{ tp.strength_pct }}%"></div>
         </div>
       </div>
       {% endfor %}
@@ -91,23 +114,26 @@
   {% endif %}
 
   <section class="section-block">
-    <h2>Recent sessions</h2>
+    <div class="section-head-row">
+      <h2>Recent Question Sets</h2>
+      <a class="button ghost small" href="{% url 'library' %}">Browse library</a>
+    </div>
     <div class="list-panel">
       {% if not sessions %}
         <div class="empty">
-          <p>No sessions yet.</p>
-          <a class="button outline" href="{{ url_for('questions') }}">Generate your first set</a>
+          <p>No question sets yet.</p>
+          <a class="button outline" href="{% url 'questions' %}">Generate your first set</a>
         </div>
       {% endif %}
       {% for session in sessions %}
-        <div class="session-row clickable" onclick="window.location='{{ url_for('session_detail', session_id=session.id) }}'">
+        <div class="session-row clickable" onclick="window.location='{% url 'session_detail' session_id=session.id %}'">
           <div>
             <strong>{{ session.topic }}</strong>
-            <span>{{ session.question_type|replace("-", " ")|title }} · {{ session.difficulty|title }} · {{ session.questions|length }} questions</span>
+            <span>{{ session.question_type|replace_dash|title }} · {{ session.difficulty|title }} · {{ session.questions|length }} questions</span>
           </div>
           <div class="row-right">
-            <a class="button ghost small" href="{{ url_for('practice', session_id=session.id) }}" onclick="event.stopPropagation()">Practice</a>
-            <time>{{ session.created_at[:10] }}</time>
+            <a class="button ghost small" href="{% url 'practice' session_id=session.id %}" onclick="event.stopPropagation()">Practice</a>
+            <time class="meta-text">{{ session.created_at|slice:":10" }}</time>
           </div>
         </div>
       {% endfor %}

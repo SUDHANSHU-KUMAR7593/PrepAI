@@ -1,4 +1,4 @@
-"""Tests for SQLite-to-MySQL data migration script."""
+"""Tests for SQLite-to-Django database migration script."""
 
 import json
 import os
@@ -6,8 +6,8 @@ import sqlite3
 import tempfile
 from unittest.mock import patch
 
+from core.models import MockInterview, QuestionSession, User
 from migrate_sqlite_to_mysql import migrate, parse_sqlite_timestamp
-from models import MockInterview, QuestionSession, User
 
 
 def test_parse_sqlite_timestamp():
@@ -23,8 +23,7 @@ def test_parse_sqlite_timestamp():
     assert parse_sqlite_timestamp(None) is None
 
 
-def test_migration_with_synthetic_sqlite_data(app, db):
-    # Create a temporary SQLite database with schema and test rows
+def test_migration_with_synthetic_sqlite_data(db):
     with tempfile.NamedTemporaryFile(suffix=".sqlite3", delete=False) as tmp:
         temp_sqlite_path = tmp.name
 
@@ -32,7 +31,6 @@ def test_migration_with_synthetic_sqlite_data(app, db):
         conn = sqlite3.connect(temp_sqlite_path)
         cur = conn.cursor()
 
-        # DDL matching original SQLite schema
         cur.executescript("""
             CREATE TABLE users (
                 id TEXT PRIMARY KEY,
@@ -73,7 +71,6 @@ def test_migration_with_synthetic_sqlite_data(app, db):
             );
         """)
 
-        # Insert synthetic data
         user_id = "test-mig-user-001"
         cur.execute(
             "INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -92,36 +89,26 @@ def test_migration_with_synthetic_sqlite_data(app, db):
         conn.commit()
         conn.close()
 
-        # Patch sqlite_path in migrate()
         with patch("migrate_sqlite_to_mysql.os.path.join", return_value=temp_sqlite_path):
-            with patch("migrate_sqlite_to_mysql.create_app", return_value=app):
-                # First run - should migrate all records
-                migrate()
+            migrate()
 
-                with app.app_context():
-                    migrated_user = db.session.get(User, user_id)
-                    assert migrated_user is not None
-                    assert migrated_user.email == "migrated@example.com"
-                    assert migrated_user.full_name == "Migrated Candidate"
+            migrated_user = User.objects.get(id=user_id)
+            assert migrated_user.email == "migrated@example.com"
+            assert migrated_user.full_name == "Migrated Candidate"
 
-                    migrated_session = db.session.get(QuestionSession, session_id)
-                    assert migrated_session is not None
-                    assert migrated_session.topic == "Kubernetes"
+            migrated_session = QuestionSession.objects.get(id=session_id)
+            assert migrated_session.topic == "Kubernetes"
 
-                    migrated_iv = db.session.get(MockInterview, interview_id)
-                    assert migrated_iv is not None
-                    assert migrated_iv.overall_score == 9.2
-                    assert migrated_iv.status == "completed"
+            migrated_iv = MockInterview.objects.get(id=interview_id)
+            assert migrated_iv.overall_score == 9.2
+            assert migrated_iv.status == "completed"
 
-                # Second run - should be idempotent (skip existing without errors)
-                migrate()
+            # Second run - idempotent
+            migrate()
+            assert User.objects.filter(id=user_id).count() == 1
+            assert QuestionSession.objects.filter(id=session_id).count() == 1
+            assert MockInterview.objects.filter(id=interview_id).count() == 1
 
-                with app.app_context():
-                    assert User.query.filter_by(id=user_id).count() == 1
-                    assert QuestionSession.query.filter_by(id=session_id).count() == 1
-                    assert MockInterview.query.filter_by(id=interview_id).count() == 1
-
-        # Check that original SQLite file is still present and intact
         assert os.path.exists(temp_sqlite_path)
         check_conn = sqlite3.connect(temp_sqlite_path)
         count = check_conn.cursor().execute("SELECT count(*) FROM users").fetchone()[0]

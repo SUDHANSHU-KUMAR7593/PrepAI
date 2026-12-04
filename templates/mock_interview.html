@@ -1,33 +1,45 @@
-{% extends "base.html" %}
-{% set shell = true %}
-{% set title = ("Voice Mock Interview - PrepAI" if voice else "Mock Interview - PrepAI") %}
+{% extends "base_shell.html" %}
+{% load static %}
+{% block title %}{% if voice %}Voice Mock Interview - PrepAI{% else %}Mock Interview - PrepAI{% endif %}{% endblock %}
 
 {% block content %}
-<section class="page narrow" id="interview-app" data-voice="{{ 'true' if voice else 'false' }}" data-csrf="{{ csrf_token() }}">
+<section class="page narrow" id="interview-app" data-voice="{% if voice %}true{% else %}false{% endif %}" data-csrf="{{ csrf_token }}">
   <div id="setup-view">
     <header class="page-header">
       <div>
-        <h1>{{ "Voice Mock Interview" if voice else "Mock Interview" }}</h1>
+        <h1>{% if voice %}Voice Mock Interview{% else %}Mock Interview{% endif %}</h1>
         <p>
           {% if voice %}
-            Speak your answers out loud. PrepAI listens, scores each response, and gives feedback.
+            Speak your answers out loud. PrepAI transcribes speech and evaluates technical correctness, clarity, and completeness.
           {% else %}
-            Run a timed Q&A session and get feedback with a performance score after each answer.
+            Run a timed question-by-question interview with structured feedback after every answer.
           {% endif %}
         </p>
       </div>
     </header>
 
-    <div class="notice hidden" id="voice-warning">Voice input is not supported in this browser. Try Chrome, Edge, or Safari desktop.</div>
+    <div class="subnav">
+      <a href="{% url 'mock_interview' %}" class="{% if not voice %}active{% endif %}">Text Mock Interview</a>
+      <a href="{% url 'voice_interview' %}" class="{% if voice %}active{% endif %}">Voice Mock Interview</a>
+    </div>
+
+    <div class="notice hidden" id="voice-warning">Voice input is not supported in this browser. Try Chrome, Edge, or Safari desktop, or switch to Text Mock Interview.</div>
 
     <form class="panel form-grid" id="start-form">
-      <label>Topic
-        <input name="topic" placeholder="e.g. React, Operating Systems, Leadership" required>
+      <label>Interview domain / topic
+        <input name="topic" value="{{ prefill_topic|default:'' }}" placeholder="e.g. Python Backend, Operating Systems, Leadership" required>
       </label>
       <label>Target role (optional)
-        <input name="role" placeholder="e.g. Frontend Engineer">
+        <input name="role" placeholder="e.g. Software Engineer">
       </label>
-      <label>Type
+      <label>Experience level
+        <select name="experienceLevel">
+          <option value="fresher" selected>Fresher / Entry-level (0-1 yrs)</option>
+          <option value="mid">Mid-level (2-5 yrs)</option>
+          <option value="senior">Senior (5+ yrs)</option>
+        </select>
+      </label>
+      <label>Interview type
         <select name="questionType">
           {% if voice %}
             <option value="behavioral" selected>Behavioral</option>
@@ -38,6 +50,7 @@
           {% endif %}
           <option value="hr">HR</option>
           <option value="system-design">System Design</option>
+          <option value="scenario">Scenario-Based</option>
         </select>
       </label>
       <label>Difficulty
@@ -50,7 +63,7 @@
       <label>Questions
         <input type="number" name="count" min="3" max="10" value="5">
       </label>
-      <label>Seconds / question
+      <label class="span-all">Seconds per question
         <input type="number" name="secondsPerQuestion" min="30" max="600" step="15" value="120">
       </label>
       {% if voice %}
@@ -59,7 +72,7 @@
           <span>Read each question aloud</span>
         </label>
       {% endif %}
-      <button class="button" type="submit">{{ "Start voice interview" if voice else "Start interview" }}</button>
+      <button class="button" type="submit">{% if voice %}Start voice interview{% else %}Start interview{% endif %}</button>
     </form>
   </div>
 
@@ -88,24 +101,27 @@
       <textarea id="answer" rows="8" placeholder="Type your answer as you would speak it..."></textarea>
     {% endif %}
 
-    <div id="answer-actions" class="actions">
+    <div id="answer-actions" class="actions" style="margin-top: 16px;">
       <button class="button" id="submit-answer" type="button">Submit answer</button>
       <button class="button ghost" id="skip-answer" type="button">Skip</button>
     </div>
 
-    <div id="feedback-card" class="panel feedback hidden">
+    <div id="feedback-card" class="panel feedback hidden" style="margin-top: 20px;">
       <div class="feedback-head">
-        <strong>AI Feedback</strong>
+        <strong>AI Practice Feedback</strong>
         <span class="score" id="feedback-score"></span>
       </div>
       <div id="rubric" class="rubric"></div>
       <h3>Strengths</h3>
       <p id="feedback-strengths"></p>
-      <h3>Improvements</h3>
+      <h3>Weaknesses &amp; Improvements</h3>
       <p id="feedback-improvements"></p>
-      <h3>Suitable answer</h3>
+      <h3>Model Answer</h3>
       <p id="feedback-ideal"></p>
-      <button class="button" id="next-question" type="button">Next question</button>
+      <div class="disclaimer-note">
+        Guidance note: AI evaluation helps you practice structure and technical clarity, and is not equivalent to an actual human recruiter's hiring assessment.
+      </div>
+      <button class="button" id="next-question" type="button" style="margin-top: 16px;">Next question</button>
     </div>
   </div>
 
@@ -113,7 +129,7 @@
     <header class="page-header">
       <div>
         <h1>Interview complete</h1>
-        <p>{{ "Voice session summary" if voice else "Here's how you performed." }}</p>
+        <p>{% if voice %}Voice session summary{% else %}Overall performance summary{% endif %}</p>
       </div>
       <button class="button outline" id="restart" type="button">New interview</button>
     </header>
@@ -121,11 +137,14 @@
       <span>Overall performance score</span>
       <strong id="overall-score">0.0 / 10</strong>
     </div>
+    <div class="disclaimer-note" style="margin-bottom: 20px;">
+      Guidance note: AI evaluation scores reflect automated practice feedback and do not substitute for a real interviewer's assessment.
+    </div>
     <div id="history" class="history"></div>
   </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='interview.js') }}"></script>
+<script src="{% static 'interview.js' %}"></script>
 {% endblock %}

@@ -1,30 +1,29 @@
-{% extends "base.html" %}
-{% set shell = true %}
-{% set title = "AI Question Generator - PrepAI" %}
+{% extends "base_shell.html" %}
+{% load prepai_extras %}
+{% block title %}Practice Questions - PrepAI{% endblock %}
 
 {% block content %}
 <section class="page narrow">
   <header class="page-header">
     <div>
       <h1>AI Question Generator</h1>
-      <p>Pick a topic and let AI craft realistic interview questions.</p>
+      <p>Generate targeted interview questions, MCQs, coding tasks, or scenario problems.</p>
+    </div>
+    <div class="actions">
+      <a class="button outline" href="{% url 'library' %}">Question library</a>
     </div>
   </header>
 
   <form class="panel form-grid" method="post" id="generate-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="span-all" for="topic">Topic or role
-      <input id="topic" name="topic" placeholder="e.g. React hooks, Dynamic programming, Product manager intro" required>
+    {% csrf_token %}
+    <label class="span-all" for="topic">Subject, topic, or role
+      <input id="topic" name="topic" value="{{ prefill_topic|default:'' }}" placeholder="e.g. React hooks, SQL indexing, Dynamic programming, System design" required>
     </label>
-    <label for="question_type">Type
+    <label for="question_type">Question type
       <select id="question_type" name="question_type">
-        <option value="technical">Technical</option>
-        <option value="behavioral">Behavioral</option>
-        <option value="hr">HR</option>
-        <option value="system-design">System Design</option>
-        <option value="mcq">MCQ (Multiple Choice)</option>
-        <option value="coding">Coding</option>
-        <option value="conceptual">Conceptual</option>
+        {% for slug, label in question_type_choices %}
+          <option value="{{ slug }}" {% if qtype == slug %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
       </select>
     </label>
     <label for="difficulty">Difficulty
@@ -34,11 +33,11 @@
         <option value="hard">Hard</option>
       </select>
     </label>
-    <label for="count">Count
+    <label for="count">Number of questions
       <input id="count" type="number" name="count" min="3" max="10" value="5">
     </label>
     <button class="button" type="submit" id="generate-btn">
-      <span class="btn-text">Generate</span>
+      <span class="btn-text">Generate questions</span>
       <span class="spinner hidden" id="generate-spinner"></span>
     </button>
   </form>
@@ -47,39 +46,45 @@
     <section>
       <div class="results-header">
         <h2>Your questions</h2>
-        {% if mode == "ai" %}
-          <span class="ai-badge">AI Generated</span>
-        {% endif %}
+        <div class="actions">
+          {% if mode == "ai" %}
+            <span class="ai-badge">AI Generated</span>
+          {% endif %}
+          {% if created_session_id %}
+            <a class="button small" href="{% url 'practice' session_id=created_session_id %}">Practice interactively</a>
+            <a class="button outline small" href="{% url 'session_detail' session_id=created_session_id %}">Open session</a>
+          {% endif %}
+        </div>
       </div>
 
       {% if qtype == "mcq" %}
-        {# MCQ rendering #}
         <div class="accordion panel">
           {% for item in results %}
             <details>
-              <summary><span>{{ loop.index }}.</span> {{ item.question }}</summary>
+              <summary><span>{{ forloop.counter }}.</span> {{ item.question }}</summary>
               <div class="mcq-options">
-                {% for key in ['A', 'B', 'C', 'D'] %}
-                  <div class="mcq-option {{ 'correct' if key == item.correct_answer else '' }}">
-                    <strong>{{ key }}.</strong> {{ item.options[key] }}
+                {% for key in "ABCD" %}
+                  <div class="mcq-option {% if key == item.correct_answer %}correct{% endif %}">
+                    <strong>{{ key }}.</strong> {{ item.options|get_item:key }}
                     {% if key == item.correct_answer %}<span class="correct-mark">✓ Correct</span>{% endif %}
                   </div>
                 {% endfor %}
               </div>
-              <div class="explanation-block">
-                <strong>Explanation:</strong>
-                <p>{{ item.explanation }}</p>
-              </div>
+              {% if item.explanation %}
+                <div class="explanation-block">
+                  <strong>Explanation:</strong>
+                  <p>{{ item.explanation }}</p>
+                </div>
+              {% endif %}
             </details>
           {% endfor %}
         </div>
 
       {% elif qtype == "coding" %}
-        {# Coding question rendering #}
         <div class="accordion panel">
           {% for item in results %}
             <details>
-              <summary><span>{{ loop.index }}.</span> {{ item.question[:120] }}{% if item.question|length > 120 %}...{% endif %}</summary>
+              <summary><span>{{ forloop.counter }}.</span> {{ item.question|slice:":120" }}{% if item.question|length > 120 %}...{% endif %}</summary>
               <div class="coding-q">
                 <h4>Problem Statement</h4>
                 <p>{{ item.question }}</p>
@@ -107,22 +112,27 @@
                     <pre>{{ item.solution }}</pre>
                   </details>
                 {% endif %}
+                {% if item.explanation %}
+                  <div class="explanation-block">
+                    <strong>Explanation:</strong>
+                    <p>{{ item.explanation }}</p>
+                  </div>
+                {% endif %}
               </div>
             </details>
           {% endfor %}
         </div>
 
       {% else %}
-        {# Default Q&A rendering #}
         <div class="accordion panel">
           {% for item in results %}
             <details>
-              <summary><span>{{ loop.index }}.</span> {{ item.question }}</summary>
+              <summary><span>{{ forloop.counter }}.</span> {{ item.question }}</summary>
               <div class="answer-block">
                 <p>{{ item.answer }}</p>
                 {% if item.explanation %}
                   <div class="explanation-block">
-                    <strong>Why this is a strong answer:</strong>
+                    <strong>Why this answer works:</strong>
                     <p>{{ item.explanation }}</p>
                   </div>
                 {% endif %}

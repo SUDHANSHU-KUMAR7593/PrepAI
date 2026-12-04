@@ -1,40 +1,28 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-node_modules
-dist
-dist-ssr
-.output
-.vinxi
-.tanstack/**
-.nitro
-*.local
-.env
-.venv/
-*.sqlite3
-*.db
-instance/
+# Python
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
+.venv/
+venv/
 
-# Wrangler / Cloudflare
-.wrangler/
-.dev.vars
+# Environment & Secrets
+.env
+*.local
 
-# Editor directories and files
+# Databases
+*.sqlite3
+*.db
+
+# Django static build output
+staticfiles/
+
+# Logs
+logs/
+*.log
+
+# Editor directories
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?

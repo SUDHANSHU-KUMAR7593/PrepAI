@@ -1,0 +1,151 @@
+{% extends "base_shell.html" %}
+{% load prepai_extras %}
+{% block title %}Progress &amp; Analytics - PrepAI{% endblock %}
+
+{% block content %}
+<section class="page" id="progress-app" data-charts="{{ charts_json }}">
+  <header class="page-header">
+    <div>
+      <h1>Learning Progress</h1>
+      <p>Analytics calculated from your real practice attempts, evaluations, and mock interviews.</p>
+    </div>
+  </header>
+
+  <div class="stats">
+    <article>
+      <span>Total attempts</span>
+      <strong>{{ total_attempts }}</strong>
+    </article>
+    <article>
+      <span>Quiz accuracy</span>
+      <strong>{{ accuracy }}%</strong>
+    </article>
+    <article>
+      <span>Average score</span>
+      <strong>{% if avg_quiz_score is not None %}{{ avg_quiz_score }}/10{% else %}—{% endif %}</strong>
+    </article>
+    <article>
+      <span>Completed interviews</span>
+      <strong>{{ completed_interviews_count }}</strong>
+    </article>
+    <article>
+      <span>Weak topics</span>
+      <strong>{{ weak_topics|length }}</strong>
+    </article>
+    <article>
+      <span>Strong topics</span>
+      <strong>{{ strong_topics|length }}</strong>
+    </article>
+  </div>
+
+  <div class="two-col">
+    <section class="panel">
+      <h2>Weak Topics to Revise</h2>
+      {% if not weak_topics %}
+        <p class="meta-text">No weak topics detected yet (below 60% mastery).</p>
+      {% else %}
+        <div class="topic-grid" style="grid-template-columns: 1fr;">
+          {% for tp in weak_topics %}
+          <div class="topic-card weak">
+            <div class="topic-card-header">
+              <strong>{{ tp.topic|title }}</strong>
+              <span class="badge badge-danger">{{ tp.strength_pct }}%</span>
+            </div>
+            <div class="topic-meta">
+              <span>{{ tp.total }} attempts</span>
+              {% if tp.avg_score is not None %}<span>Avg: {{ tp.avg_score }}/10</span>{% endif %}
+            </div>
+            <div class="topic-bar"><div class="topic-bar-fill" style="width: {{ tp.strength_pct }}%"></div></div>
+          </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <h2>Strong Subjects</h2>
+      {% if not strong_topics %}
+        <p class="meta-text">Reach 80%+ accuracy or 8.0+/10 score in a topic to see it here.</p>
+      {% else %}
+        <div class="topic-grid" style="grid-template-columns: 1fr;">
+          {% for tp in strong_topics %}
+          <div class="topic-card strong">
+            <div class="topic-card-header">
+              <strong>{{ tp.topic|title }}</strong>
+              <span class="badge badge-success">{{ tp.strength_pct }}%</span>
+            </div>
+            <div class="topic-meta">
+              <span>{{ tp.total }} attempts</span>
+              {% if tp.avg_score is not None %}<span>Avg: {{ tp.avg_score }}/10</span>{% endif %}
+            </div>
+            <div class="topic-bar"><div class="topic-bar-fill" style="width: {{ tp.strength_pct }}%"></div></div>
+          </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Score Progression Over Time</h2>
+    <div id="trend-chart" class="meta-text">Loading progress data...</div>
+  </section>
+
+  <section class="section-block">
+    <h2>Personalized Recommendations</h2>
+    <div class="rec-list">
+      {% for rec in recommendations %}
+        <article class="rec-card kind-{{ rec.kind }}">
+          <div>
+            <div class="rec-meta">{{ rec.reason }}</div>
+            <strong>{{ rec.title }}</strong>
+            <p>{{ rec.action }}</p>
+          </div>
+          <a class="button outline small" href="{{ rec.url }}">{{ rec.cta }}</a>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const root = document.getElementById('progress-app');
+  const container = document.getElementById('trend-chart');
+  if (!root || !container) return;
+
+  let charts = {};
+  try { charts = JSON.parse(root.dataset.charts || '{}'); } catch {}
+
+  const points = [
+    ...(charts.score_trend || []).map(p => ({ ...p, kind: 'Mock Interview' })),
+    ...(charts.eval_trend || []).map(p => ({ ...p, kind: 'Answer Eval' }))
+  ];
+
+  if (!points.length) {
+    container.textContent = 'Complete a mock interview or answer evaluation to see your score progression over time.';
+    return;
+  }
+
+  function esc(v) {
+    return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  container.innerHTML = points.slice(-10).map(pt => {
+    const score = Math.max(0, Math.min(10, Number(pt.score || 0)));
+    const pct = score * 10;
+    const dateLabel = pt.date ? pt.date.slice(0, 10) : '';
+    return `<div style="margin-bottom: 12px;">
+      <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+        <strong>${esc(pt.topic)} <span style="color:#64748b;font-weight:500;">(${esc(pt.kind)}${dateLabel ? ' · ' + esc(dateLabel) : ''})</span></strong>
+        <span>${score.toFixed(1)} / 10</span>
+      </div>
+      <div class="topic-bar"><div class="topic-bar-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join('');
+})();
+</script>
+{% endblock %}
+

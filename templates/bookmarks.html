@@ -1,6 +1,6 @@
-{% extends "base.html" %}
-{% set shell = true %}
-{% set title = "Bookmarks - PrepAI" %}
+{% extends "base_shell.html" %}
+{% load prepai_extras %}
+{% block title %}Bookmarks - PrepAI{% endblock %}
 
 {% block content %}
 <section class="page">
@@ -9,6 +9,9 @@
       <h1>Bookmarks</h1>
       <p>Questions you've saved for later review.</p>
     </div>
+    <div class="actions">
+      <a class="button outline" href="{% url 'learning' %}">Manage notes &amp; bookmarks</a>
+    </div>
   </header>
 
   {% if not items %}
@@ -16,19 +19,19 @@
       <div class="empty-icon">🔖</div>
       <h3>No bookmarks yet</h3>
       <p>Bookmark questions from your sessions to review them later.</p>
-      <a class="button outline" href="{{ url_for('library') }}">Browse library</a>
+      <a class="button outline" href="{% url 'library' %}">Browse library</a>
     </div>
   {% else %}
     <div class="list-panel">
       {% for item in items %}
         <div class="session-row">
           <div>
-            <strong>{{ (item.question.question if item.question is mapping else item.question)[:120] }}{% if (item.question.question if item.question is mapping else item.question)|length > 120 %}...{% endif %}</strong>
-            <span>{{ item.topic }} · {{ item.question_type|replace('-', ' ')|title }} · {{ item.difficulty|title }}</span>
+            <strong>{{ item.question|q_text|slice:":120" }}{% if item.question|q_text|length > 120 %}...{% endif %}</strong>
+            <span>{{ item.topic }} · {{ item.question_type|replace_dash|title }} · {{ item.difficulty|title }}</span>
           </div>
           <div class="row-right">
-            <a class="button ghost small" href="{{ url_for('session_detail', session_id=item.session_id) }}">View session</a>
-            <a class="button outline small" href="{{ url_for('practice', session_id=item.session_id) }}">Practice</a>
+            <a class="button ghost small" href="{% url 'session_detail' session_id=item.session_id %}">View session</a>
+            <a class="button outline small" href="{% url 'practice' session_id=item.session_id %}">Practice</a>
           </div>
         </div>
       {% endfor %}
